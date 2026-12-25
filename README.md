@@ -1,20 +1,10 @@
 # vocab_trim
 
-This vLLM plugin speeds up generation by computing logits for a smaller vocabulary. The output layer (`lm_head`) reads fewer weights per step.
+On GPUs such as the NVIDIA L40 and GB10, memory bandwidth can become a bottleneck during LLM decoding. For models with large vocabularies, the output layer (`lm_head`) must read a large weight matrix at every decoding step.
 
-## Requirements
-
-Confirm that you do not need low-frequency English tokens or tokens with Japanese, Korean, Arabic, accented letters, emoji or mixed Chinese and English.
+This vLLM plugin computes logits for a smaller vocabulary, reducing both memory traffic and computation to speed up generation.
 
 ### Qwen4 MTP: Target + Draft
-
-The default Qwen4 Compose setup uses `qwen4_target_mtp`. The draft proposes tokens and the target verifies them using the same 111,722-token subset. Both heads read **55% fewer rows** per step. Use draft-only mode if you need the full output vocabulary.
-
-| Mode | Target rows | MTP draft rows |
-|---|---:|---:|
-| Baseline | 248,320 | 248,320 |
-| Draft only (`qwen4_mtp`) | 248,320 | 111,722 |
-| **Target + Draft** (`qwen4_target_mtp`) | **111,722** | **111,722** |
 
 <details>
 <summary><strong>▶ Watch baseline vs. Target + Draft</strong> · 14 s · 512 tokens</summary>
@@ -25,11 +15,23 @@ The default Qwen4 Compose setup uses `qwen4_target_mtp`. The draft proposes toke
 
 In this single request, throughput rose from 47.5 to 58.8 tok/s (**+23.8%**). Across the [12 benchmark requests](#results) with 256 output tokens each, the average gain was **7.7%**.
 
+## Requirements
+
+If you trim the target head, make sure your application can tolerate a restricted output vocabulary. The subset excludes some low-frequency English tokens, accented characters, emoji, and tokens containing Japanese, Korean, Arabic, or a mix of Chinese and English. For Qwen4, use draft-only mode to preserve the full output vocabulary.
+
 ## How to use
 
 Run the commands from the repository root.
 
 ### Qwen4-35B-A3B-NVFP4
+
+The default Qwen4 Compose setup uses `qwen4_target_mtp`. The draft proposes tokens and the target verifies them using the same 111,722-token subset. Both heads read **55% fewer rows** per step.
+
+| Mode | Target rows | MTP draft rows |
+|---|---:|---:|
+| Baseline | 248,320 | 248,320 |
+| Draft only (`qwen4_mtp`) | 248,320 | 111,722 |
+| **Target + Draft** (`qwen4_target_mtp`) | **111,722** | **111,722** |
 
 Install the plugin in a vLLM environment that supports `Qwen4ExpForCausalLM` and `Qwen4ExpMTP`. Then start your server with your usual MTP command in the same shell.
 
