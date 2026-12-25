@@ -6,6 +6,10 @@ This vLLM plugin speeds up generation by computing logits for a smaller vocabula
 
 Confirm that you do not need low-frequency English tokens or tokens with Japanese, Korean, Arabic, accented letters, emoji or mixed Chinese and English.
 
+[![Qwen4 single request: baseline at 47.5 tok/s and vocab_trim at 58.8 tok/s](docs/baseline_vs_plugin_qwen4.jpg)](docs/baseline_vs_plugin_qwen4.mp4)
+
+[Watch the Qwen4 comparison (MP4)](docs/baseline_vs_plugin_qwen4.mp4) · One request, 512 output tokens.
+
 ## How to use
 
 Run the commands from the repository root.
