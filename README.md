@@ -6,12 +6,7 @@ This vLLM plugin computes logits for a smaller vocabulary, reducing both memory 
 
 ### Qwen4 MTP: Target + Draft
 
-<details>
-<summary><strong>▶ Watch baseline vs. Target + Draft</strong> · 14 s · 512 tokens</summary>
-
-![Qwen4 generating 512 tokens side by side. The baseline finishes in 10.85 seconds and Target + Draft in 8.82 seconds.](docs/baseline_vs_plugin_qwen4.gif)
-
-</details>
+https://github.com/user-attachments/assets/deeee69b-67ac-4833-ae27-7070678679d4
 
 In this single request, throughput rose from 47.5 to 58.8 tok/s (**+23.8%**). Across the [12 benchmark requests](#results) with 256 output tokens each, the average gain was **7.7%**.
 
