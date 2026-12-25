@@ -1,14 +1,14 @@
 # vocab_trim
 
-On GPUs such as the NVIDIA L40 and GB10, memory bandwidth can become a bottleneck during LLM decoding. For models with large vocabularies, the output layer (`lm_head`) must read a large weight matrix at every decoding step.
+At each decoding step, the output layer (`lm_head`) reads one row of weights per token in the vocabulary. On GPUs such as the NVIDIA L40 and GB10, memory bandwidth can limit how quickly the layer reads these weights.
 
-This vLLM plugin computes logits for a smaller vocabulary, reducing both memory traffic and computation to speed up generation.
+This vLLM plugin computes logits for a subset of the vocabulary. The output layer reads fewer weights and performs fewer calculations per step.
 
 ### Qwen4 MTP: Target + Draft
 
 https://github.com/user-attachments/assets/deeee69b-67ac-4833-ae27-7070678679d4
 
-In this single request, throughput rose from 47.5 to 58.8 tok/s (**+23.8%**). Across the [12 benchmark requests](#results) with 256 output tokens each, the average gain was **7.7%**.
+For the 512-token request shown above, throughput was 47.5 tok/s without the plugin and 58.8 tok/s with it (23.8% higher). In the [12-request benchmark](#results), each request generated 256 tokens. Average throughput was 7.7% higher with the plugin.
 
 ## Requirements
 
