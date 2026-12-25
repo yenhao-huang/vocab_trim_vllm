@@ -6,9 +6,24 @@ This vLLM plugin speeds up generation by computing logits for a smaller vocabula
 
 Confirm that you do not need low-frequency English tokens or tokens with Japanese, Korean, Arabic, accented letters, emoji or mixed Chinese and English.
 
-[![Qwen4 single request: baseline at 47.5 tok/s and vocab_trim at 58.8 tok/s](docs/baseline_vs_plugin_qwen4.jpg)](docs/baseline_vs_plugin_qwen4.mp4)
+### Qwen4 MTP: Target + Draft
 
-[Watch the Qwen4 comparison (MP4)](docs/baseline_vs_plugin_qwen4.mp4) · One request, 512 output tokens.
+The default Qwen4 Compose setup uses `qwen4_target_mtp`. The draft proposes tokens and the target verifies them using the same 111,722-token subset. Both heads read **55% fewer rows** per step. Use draft-only mode if you need the full output vocabulary.
+
+| Mode | Target rows | MTP draft rows |
+|---|---:|---:|
+| Baseline | 248,320 | 248,320 |
+| Draft only (`qwen4_mtp`) | 248,320 | 111,722 |
+| **Target + Draft** (`qwen4_target_mtp`) | **111,722** | **111,722** |
+
+<details>
+<summary><strong>▶ Watch baseline vs. Target + Draft</strong> · 14 s · 512 tokens</summary>
+
+![Qwen4 generating 512 tokens side by side. The baseline finishes in 10.85 seconds and Target + Draft in 8.82 seconds.](docs/baseline_vs_plugin_qwen4.gif)
+
+</details>
+
+In this single request, throughput rose from 47.5 to 58.8 tok/s (**+23.8%**). Across the [12 benchmark requests](#results) with 256 output tokens each, the average gain was **7.7%**.
 
 ## How to use
 
@@ -74,9 +89,9 @@ python3 src/tools/trim_vocab.py --tokenizer /Qwen4/tokenizer-compat/tokenizer.js
 
 | Model and metric | Output rows | Baseline | With plugin | Speedup |
 |---|---:|---:|---:|---:|
-| Qwen4 MTP, end-to-end throughput | 248,320 → 111,722 | 52.44 tok/s | 56.50 tok/s | **7.7%** |
+| Qwen4 MTP (Target + Draft), end-to-end throughput | 248,320 → 111,722 | 52.44 tok/s | 56.50 tok/s | **7.7%** |
 | Gemma4, decode throughput | 262,144 → 98,514 | 33.19 tok/s | 41.06 tok/s | **23.7%** |
 
-**Qwen4.** We ran four prompts three times each, one request at a time, with 256 output tokens per request. Mean latency fell **7.2%**, from 4.881 s to 4.531 s. MTP acceptance fell from 59.1% to 58.1%. Output text differed in all 12 pairs. We did not evaluate answer quality. See the [comparison video](docs/baseline_vs_plugin_qwen4.mp4).
+**Qwen4.** We ran four prompts three times each, one request at a time, with 256 output tokens per request. Mean latency fell **7.2%**, from 4.881 s to 4.531 s. MTP acceptance fell from 59.1% to 58.1%. Output text differed in all 12 pairs. We did not evaluate answer quality.
 
 **Gemma4.** One of three sample prompts produced different wording. The vocabulary can limit output in other languages. See the [benchmark report](docs/perf.md) and [comparison video](docs/baseline_vs_plugin.mp4).
