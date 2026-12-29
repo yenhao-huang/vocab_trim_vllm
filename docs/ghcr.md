@@ -1,27 +1,19 @@
-# Publishing Vocab Trim for vLLM v0.35.0
+# Publishing Vocab Trim to GHCR
 
-The [GHCR workflow](../.github/workflows/ghcr.yml) publishes Linux amd64 images. It runs on pushes to the `release/v0.35.0` branch or the `v0.35.0` tag. Once the workflow is on the default branch, maintainers can also run it from Actions. Use a trusted ref. Each run that passes the image checks publishes a `sha-<full-commit>` tag, updates `v0.35.0`, and records a pull command with the image digest in the job summary. Pin the digest in production to keep the same build.
+The [package](https://github.com/yenhao-huang/vocab_trim_vllm/pkgs/container/vocab-trim-vllm) contains Linux amd64 images. See [supported tags](../README.md#ghcr-images) and [local builds](vdi/README.md).
 
-The workflow uses the repository's `GITHUB_TOKEN`. The source label in [Dockerfile.ghcr](../Dockerfile.ghcr) associates the package with the repository. If the package already exists, ensure the repository has write access under **Package settings → Manage Actions access**. A new personal package defaults to private. Keep this setting until publication is intended.
+## Choose a release
 
-## Local validation
+The [workflow](../.github/workflows/ghcr.yml) selects versions according to the trigger.
 
-From the repository root, run the following on an amd64 Docker host with room for the upstream vLLM image.
+| Trigger | Result |
+|---|---|
+| Push to a `release/**` branch | Publish missing version tags. Keep existing public tags unchanged. Markdown-only pushes are ignored. |
+| Push a Git tag named `v0.22.0`, `v0.32.0` or `v0.35.0` | Publish that version, updating its image tag if it already exists. |
+| **Actions → Publish Vocab Trim to GHCR → Run workflow** | Select a trusted ref and one version to publish. Manual runs are available once the workflow is on the default branch. |
 
-```bash
-docker build --network=none -f Dockerfile.ghcr -t vocab-trim-vllm:check-ghcr .
-bash scripts/check-image.sh vocab-trim-vllm:check-ghcr
-```
+Each job builds the selected base, checks the plugin and CPU logits, then pushes the version and a build tag of the form `<version>-sha-<full-commit>`. The workflow compares the two manifest digests and writes a pinned pull command to the job summary. Use that digest to deploy a specific build. The original `v0.35.0` release also has a legacy `sha-<full-commit>` tag.
 
-Docker fetches the pinned base if missing. Installation runs offline. The checks exercise plugin discovery in fresh processes and compare subset logits on CPU. They do not load model weights or measure GPU inference.
+## Access
 
-## Using a private package
-
-Sign in with a personal access token (classic) with `read:packages` at the password prompt. Use the username of the account granted access.
-
-```bash
-docker login ghcr.io --username YOUR_GITHUB_LOGIN
-docker pull ghcr.io/yenhao-huang/vocab-trim-vllm:v0.35.0
-```
-
-The image contains the plugin and subset files. Model weights are supplied separately. See [the Compose example](../README.md#ghcr-image-for-vllm-v0350).
+Public images allow anonymous pulls. The workflow publishes with the repository's `GITHUB_TOKEN`. The source label in [Dockerfile.ghcr](../Dockerfile.ghcr) associates the package with the repository. If publishing fails with a permission error, check the repository's write access under **Package settings → Manage Actions access**.
