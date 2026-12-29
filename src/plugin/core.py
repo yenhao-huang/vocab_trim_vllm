@@ -119,7 +119,8 @@ def check_supported(model, dtype: torch.dtype, keep_ids: np.ndarray) -> None:
         # In this mode the input is already logits; there is no lm_head multiply
         problems.append("logits_as_input is unsupported")
 
-    if lp.head_dtype not in (None, dtype):
+    # vLLM 0.22.0 has no head_dtype override.
+    if getattr(lp, "head_dtype", None) not in (None, dtype):
         # vLLM would cast to another dtype before the multiply; not implemented here
         problems.append("custom head_dtype is unsupported")
 
