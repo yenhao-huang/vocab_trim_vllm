@@ -16,7 +16,65 @@ If you trim the target head, make sure your application can tolerate a restricte
 
 ## How to use
 
-Run the commands from the repository root.
+This example adds Vocab Trim to an existing Gemma4 service. It assumes the service is named `vllm-service` and uses `vllm/vllm-openai:v0.32.0`. Substitute your service name and use the same base image as your working deployment. The plugin requires tensor parallel size 1 and an unquantized `lm_head`.
+
+### 0. Prepare the Docker build context
+
+From the repository root, create a file named `Dockerfile` alongside [`pyproject.toml`](pyproject.toml), [`src/`](src/) and [`data/`](data/).
+
+```dockerfile
+FROM vllm/vllm-openai:v0.32.0
+
+COPY pyproject.toml /opt/vocab_trim/
+COPY src/ /opt/vocab_trim/src/
+COPY data/ /opt/vocab_trim/data/
+
+RUN python3 -m pip install --no-deps --no-build-isolation /opt/vocab_trim
+```
+
+Check that the package metadata, plugin and Gemma4 subset are present. If Docker reports a missing file, check the current directory and any `.dockerignore` rules.
+
+```bash
+ls Dockerfile pyproject.toml src/plugin/__init__.py data/zh_en_99.npy
+```
+
+### 1. Build the image
+
+Run this on the Docker host that runs your Compose service. The final `.` uses the repository root as the build context.
+
+```bash
+docker build -t vllm-vocab-trim:0.32.0 .
+```
+
+### 2. Update Docker Compose
+
+In your existing Compose file, replace the service's `image` and add the subset path to its `environment` mapping. Keep your other environment variables, model mounts, GPU settings, ports and server arguments. The image includes the plugin and subset files and inherits the vLLM entrypoint.
+
+```yaml
+services:
+  vllm-service:
+    image: vllm-vocab-trim:0.32.0
+    environment:
+      LMHEAD_VOCAB_SUBSET_PATH: /opt/vocab_trim/data/zh_en_99.npy
+```
+
+The bundled Compose files below use a separate startup script to install the plugin from a bind mount. Use them as standalone alternatives to this workflow.
+
+### 3. Start the service and verify the plugin
+
+Run these commands in the directory containing your Compose file. Recreating the service interrupts active requests.
+
+```bash
+docker compose config -q
+docker compose up -d --force-recreate vllm-service
+docker compose logs -f vllm-service | grep 'vocab subset active'
+```
+
+For Gemma-4-26B-A4B with `zh_en_99.npy`, look for `vocab subset active: lm_head 262144 -> 98514 rows`. To run the baseline, remove `LMHEAD_VOCAB_SUBSET_PATH` and recreate the service with the same image.
+
+## Model-specific examples
+
+Run the following examples from the repository root. They use the original vLLM images or a local vLLM installation.
 
 ### Qwen4-35B-A3B-NVFP4
 
