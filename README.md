@@ -27,6 +27,26 @@ The Qwen4 benchmark used four prompts, each repeated three times, with one reque
 
 Use tensor parallel size 1 and an unquantized `lm_head`. Check the [output limitations](#limitations) before trimming the target vocabulary.
 
+## GHCR image for vLLM v0.35.0
+
+The Linux amd64 image includes the plugin and four subset files under `/plugin/data`. It uses the upstream `vllm serve` entrypoint. Mount your model as usual. To enable Gemma4 trimming in an existing Compose service, use:
+
+```yaml
+services:
+  vllm-service:
+    image: ghcr.io/yenhao-huang/vocab-trim-vllm:v0.35.0
+    environment:
+      LMHEAD_VOCAB_SUBSET_PATH: /plugin/data/zh_en_99.npy
+```
+
+For Qwen4 MTP, replace the Gemma4 variable with `QWEN4_MTP_SUBSET_PATH` (draft only) or `QWEN4_SUBSET_PATH` (target and draft) and set its value to `/plugin/data/qwen4_mtp.npy`. Leave all three unset for baseline output. See [configuration](#configuration) and [limitations](#limitations) before enabling a mode.
+
+```bash
+docker pull ghcr.io/yenhao-huang/vocab-trim-vllm:v0.35.0
+```
+
+Private packages require a GitHub account with package access and a GHCR login. See [publishing and verification](docs/ghcr.md) for the build and test commands.
+
 ## How to use
 
 This example adds Vocab Trim to an existing Gemma4 service. It assumes the service is named `vllm-service` and uses `vllm/vllm-openai:v0.32.0`. Substitute your service name and use the same base image as your working deployment.

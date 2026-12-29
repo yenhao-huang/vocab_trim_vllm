@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!src/
+src/*
+!src/plugin/
+!data/
+data/*
+!data/*.npy
+**/__pycache__
+**/*.pyc

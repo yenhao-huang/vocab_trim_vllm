@@ -1,0 +1,53 @@
+name: Publish Vocab Trim to GHCR
+
+on:
+  push:
+    branches: [release/v0.35.0]
+    tags: [v0.35.0]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ghcr-v0.35.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'yenhao-huang/vocab_trim_vllm'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/yenhao-huang/vocab-trim-vllm
+      VERSION: v0.35.0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Build the pinned Linux amd64 image
+        run: |
+          docker build --network=none -f Dockerfile.ghcr \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$IMAGE:sha-$GITHUB_SHA" .
+
+      - name: Verify plugin registration, subsets and logits
+        run: bash scripts/check-image.sh "$IMAGE:sha-$GITHUB_SHA"
+
+      - name: Sign in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish and verify the version tag
+        run: |
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
+          test "$digest" = "$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+          echo "Pull the verified image with \`docker pull $IMAGE@$digest\`" >> "$GITHUB_STEP_SUMMARY"

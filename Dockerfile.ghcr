@@ -1,0 +1,9 @@
+FROM vllm/vllm-openai:v0.35.0@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
+
+LABEL org.opencontainers.image.source="https://github.com/yenhao-huang/vocab_trim_vllm" \
+      org.opencontainers.image.description="Vocab Trim for vLLM v0.35.0 with Gemma4 and Qwen4 MTP subsets" \
+      org.opencontainers.image.version="v0.35.0"
+
+RUN --mount=type=bind,target=/src,readwrite \
+    python3 -m pip install --no-index --no-cache-dir --no-deps --no-build-isolation /src
+COPY data/*.npy /plugin/data/
