@@ -2,26 +2,71 @@ name: Publish Vocab Trim to GHCR
 
 on:
   push:
-    branches: [release/v0.35.0]
-    tags: [v0.35.0]
+    branches: ['release/**']
+    tags: [v0.22.0, v0.32.0, v0.35.0]
+    paths-ignore: ['**/*.md', '*.md']
   workflow_dispatch:
+    inputs:
+      version:
+        description: vLLM version to publish
+        required: true
+        type: choice
+        options: [v0.35.0, v0.32.0, v0.22.0]
 
 permissions:
   contents: read
-  packages: write
 
-concurrency:
-  group: ghcr-v0.35.0
-  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/yenhao-huang/vocab-trim-vllm
 
 jobs:
-  publish:
+  plan:
     if: github.repository == 'yenhao-huang/vocab_trim_vllm'
     runs-on: ubuntu-24.04
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - name: Select a requested version or find missing public tags
+        id: plan
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_EVENT_NAME" == push ]]; then
+            REQUESTED=$GITHUB_REF_NAME
+          fi
+          versions=()
+          for version in v0.35.0 v0.32.0 v0.22.0; do
+            if [[ -n "$REQUESTED" ]]; then
+              if [[ "$REQUESTED" == "$version" ]]; then versions+=("$version"); fi
+            elif result=$(docker buildx imagetools inspect "$IMAGE:$version" 2>&1); then
+              echo "Keeping existing $IMAGE:$version"
+            elif [[ "$result" == *"not found"* ]]; then
+              versions+=("$version")
+            else
+              echo "$result" >&2
+              exit 1
+            fi
+          done
+          echo "versions=$(jq -cn --args '$ARGS.positional' "${versions[@]}")" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.versions != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
+    concurrency:
+      group: ghcr-${{ matrix.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
     env:
-      IMAGE: ghcr.io/yenhao-huang/vocab-trim-vllm
-      VERSION: v0.35.0
+      VERSION: ${{ matrix.version }}
+      BUILD: ${{ matrix.version }}-sha-${{ github.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -30,11 +75,12 @@ jobs:
       - name: Build the pinned Linux amd64 image
         run: |
           docker build --network=none -f Dockerfile.ghcr \
+            --build-arg "VLLM_VERSION=$VERSION" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            -t "$IMAGE:sha-$GITHUB_SHA" .
+            -t "$IMAGE:$BUILD" .
 
       - name: Verify plugin registration, subsets and logits
-        run: bash scripts/check-image.sh "$IMAGE:sha-$GITHUB_SHA"
+        run: bash scripts/check-image.sh "$IMAGE:$BUILD" "$VERSION"
 
       - name: Sign in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -43,11 +89,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish and verify the version tag
+      - name: Push the tested image
         run: |
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker tag "$IMAGE:sha-$GITHUB_SHA" "$IMAGE:$VERSION"
+          docker push "$IMAGE:$BUILD"
+          docker tag "$IMAGE:$BUILD" "$IMAGE:$VERSION"
           docker push "$IMAGE:$VERSION"
+
+      - name: Verify the version tag
+        run: |
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
-          test "$digest" = "$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+          test "$digest" = "$(docker buildx imagetools inspect "$IMAGE:$BUILD" --format '{{.Manifest.Digest}}')"
           echo "Pull the verified image with \`docker pull $IMAGE@$digest\`" >> "$GITHUB_STEP_SUMMARY"

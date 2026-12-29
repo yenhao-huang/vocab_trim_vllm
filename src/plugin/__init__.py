@@ -30,6 +30,10 @@ def register() -> None:
     mode = select_mode()
     if mode is None:
         return
+    if mode.NAME.startswith("qwen4"):
+        from importlib.metadata import version
+        if version("vllm").split("+")[0] == "0.22.0":
+            raise RuntimeError("vLLM 0.22.0 lacks Qwen4. Use the v0.32.0 or v0.35.0 image.")
     path = os.environ[mode.ENV_VAR]
     for model_cls in mode.model_classes():
         patch_model_class(model_cls, path)
