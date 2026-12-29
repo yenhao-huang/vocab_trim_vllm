@@ -4,9 +4,11 @@ At each decoding step, the output layer (`lm_head`) reads one row of weights per
 
 This vLLM plugin computes logits for a subset of the vocabulary. The output layer reads fewer weights and performs fewer calculations per step.
 
-## Demo
+## Features
 
-Qwen4 MTP with vocabulary trimming on both the target and draft heads.
+1. **Multiple vLLM versions** — v0.35.0, v0.32.0, v0.22.0
+2. **Multiple models** — Gemma4, Qwen4
+3. **Two Qwen4 trimming modes** — MTP-only, MTP + Target
 
 https://github.com/user-attachments/assets/deeee69b-67ac-4833-ae27-7070678679d4
 
