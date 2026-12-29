@@ -1,6 +1,6 @@
 # Publishing Vocab Trim to GHCR
 
-The [package](https://github.com/yenhao-huang/vocab_trim_vllm/pkgs/container/vocab-trim-vllm) contains Linux amd64 images. See [supported tags](../README.md#ghcr-images) and [local builds](vdi/README.md).
+The [package](https://github.com/yenhao-huang/vocab_trim_vllm/pkgs/container/vocab-trim-vllm) contains Linux amd64 images. See [supported versions](../README.md#features) and [local builds](vdi/README.md).
 
 ## Choose a release
 
