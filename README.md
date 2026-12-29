@@ -29,18 +29,6 @@ The Qwen4 benchmark used four prompts, each repeated three times, with one reque
 
 Use tensor parallel size 1 and an unquantized `lm_head`. Check the [output limitations](#limitations) before trimming the target vocabulary.
 
-## GHCR images
-
-[Browse available tags on GHCR](https://github.com/yenhao-huang/vocab_trim_vllm/pkgs/container/vocab-trim-vllm/versions) and choose one that matches your vLLM deployment. Each Linux amd64 image includes the plugin and vocabulary subsets under `/plugin/data` and keeps the upstream `vllm serve` entrypoint. Supply your own model weights.
-
-| Image tag | Gemma4 | Qwen4 MTP |
-|---|---|---|
-| `v0.35.0` | Supported | Draft only or target and draft |
-| `v0.32.0` | Supported | Draft only or target and draft |
-| `v0.22.0` | Supported | Unavailable in this vLLM release |
-
-If you need a different vLLM base image or CUDA variant, see [Build a Vocab Trim Docker image](docs/vdi/README.md).
-
 ## How to use
 
 ### 1. Pull the image
