@@ -42,7 +42,11 @@ COPY pyproject.toml /opt/vocab_trim/
 COPY src/ /opt/vocab_trim/src/
 COPY data/ /opt/vocab_trim/data/
 
-RUN python3 -m pip install --no-deps --no-build-isolation /opt/vocab_trim
+ENV LMHEAD_VOCAB_SUBSET_PATH=/opt/vocab_trim/data/zh_en_99.npy
+
+RUN test -s "$LMHEAD_VOCAB_SUBSET_PATH" \
+    && python3 -m pip install --no-deps --no-build-isolation /opt/vocab_trim \
+    && python3 -c "import vocab_trim"
 ```
 
 Check that the package metadata, plugin and Gemma4 subset are present. If Docker reports a missing file, check the current directory and any `.dockerignore` rules.
@@ -61,21 +65,19 @@ docker build -t vllm-vocab-trim:0.32.0 .
 
 ### 2. Update Docker Compose
 
-In your existing Compose file, replace the service's `image` and add the subset path to its `environment` mapping. Keep your other environment variables, model mounts, GPU settings, ports and server arguments. The image includes the plugin and subset files and inherits the vLLM entrypoint.
+The image enables Gemma4 trimming with `zh_en_99.npy` by default. In your existing Compose file, change the service image and remove any old `LMHEAD_VOCAB_SUBSET_PATH` override to use the image default. Keep your other environment variables, model mounts, GPU settings, ports and server arguments. The image includes the plugin and subset files and inherits the vLLM entrypoint.
 
 ```yaml
 services:
   vllm-service:
     image: vllm-vocab-trim:0.32.0
-    environment:
-      LMHEAD_VOCAB_SUBSET_PATH: /opt/vocab_trim/data/zh_en_99.npy
 ```
 
 The bundled Compose files below use a separate startup script to install the plugin from a bind mount. Use them as standalone alternatives to this workflow.
 
 ### 3. Start the service and verify the plugin
 
-Run these commands in the directory containing your Compose file. Recreating the service interrupts active requests.
+Run these commands in the directory containing your Compose file. For a custom filename, include `-f <filename>` after `docker compose` in each command. Recreating the service interrupts active requests.
 
 ```bash
 docker compose config -q
@@ -83,11 +85,22 @@ docker compose up -d --force-recreate vllm-service
 docker compose logs -f vllm-service | grep 'vocab subset active'
 ```
 
-For Gemma-4-26B-A4B with `zh_en_99.npy`, look for `vocab subset active: lm_head 262144 -> 98514 rows`. To run the baseline, remove `LMHEAD_VOCAB_SUBSET_PATH` and recreate the service with the same image.
+For Gemma-4-26B-A4B with `zh_en_99.npy`, look for `vocab subset active: lm_head 262144 -> 98514 rows`.
+
+**Baseline.** Set `LMHEAD_VOCAB_SUBSET_PATH: ""` under the service's `environment` mapping and recreate the service. Removing this override restores the image default on the next recreation.
+
+**Missing subset file.** If startup reports `FileNotFoundError`, check the image first, then check the service with its Compose environment and mounts applied. Both commands should print the same nonempty file unless you intentionally changed the subset.
+
+```bash
+docker run --rm --entrypoint sh vllm-vocab-trim:0.32.0 -c 'ls -lh "$LMHEAD_VOCAB_SUBSET_PATH"'
+docker compose run --rm --no-deps --entrypoint sh vllm-service -c 'ls -lh "$LMHEAD_VOCAB_SUBSET_PATH"'
+```
+
+If the image check fails, verify the build context in step 0 and rebuild. If only the service check fails, check the selected image, environment overrides and any mounts covering `/opt/vocab_trim` or its data directory.
 
 ## Configuration
 
-Set only one of these variables. Leave all three unset to disable the plugin. See the [mode implementations](src/plugin/modes/).
+Give only one variable a nonempty value. Empty values count as unset. For a Qwen4 image, omit the Gemma4 `ENV` line from the Dockerfile or override it with an empty string before enabling a Qwen4 mode. See the [mode implementations](src/plugin/modes/).
 
 | Mode | Variable | Trimmed heads | Output |
 |---|---|---|---|
