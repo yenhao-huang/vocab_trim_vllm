@@ -4,10 +4,6 @@ At each decoding step, the output layer (`lm_head`) reads one row of weights per
 
 This vLLM plugin computes logits for a subset of the vocabulary. The output layer reads fewer weights and performs fewer calculations per step.
 
-## Demo
-
-Qwen4 MTP with vocabulary trimming on both the target and draft heads.
-
 https://github.com/user-attachments/assets/deeee69b-67ac-4833-ae27-7070678679d4
 
 ## Performance
@@ -37,7 +33,7 @@ Use tensor parallel size 1 and an unquantized `lm_head`. Check the [output limit
 | `v0.32.0` | Supported | Draft only or target and draft |
 | `v0.22.0` | Supported | Unavailable in this vLLM release |
 
-If you need a different vLLM base image or CUDA variant, see [Build a Vocab Trim Docker image](docs/vdi/README.md).
+Need another vLLM version or CUDA variant? [Open an issue](https://github.com/yenhao-huang/vocab_trim_vllm/issues/new) with your vLLM image tag, GPU and model, or [build a local image](docs/vdi/README.md).
 
 ## How to use
 

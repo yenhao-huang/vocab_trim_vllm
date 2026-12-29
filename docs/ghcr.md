@@ -2,6 +2,13 @@
 
 The [package](https://github.com/yenhao-huang/vocab_trim_vllm/pkgs/container/vocab-trim-vllm) contains Linux amd64 images. See [supported tags](../README.md#ghcr-images) and [local builds](vdi/README.md).
 
+## Add a vLLM version
+
+1. Add a stage in [Dockerfile.ghcr](../Dockerfile.ghcr) before `FROM ${VLLM_VERSION}`. Pin the official image by digest and name the stage after the tag, including the leading `v`.
+2. Add the tag to [ghcr.yml](../.github/workflows/ghcr.yml) in three places — `push.tags`, `workflow_dispatch.inputs.version.options` and the `for version in` loop in the plan job.
+3. [Build and test the image](vdi/README.md#build-with-the-release-dockerfile) with the new `VLLM_VERSION`. If the release changes model support, update the [plugin](../src/plugin/) and [image checks](../src/tests/check_image.py) together.
+4. After publishing, verify the tag on GHCR and add the tested modes to the [README compatibility table](../README.md#ghcr-images). Update the version list in the [build guide](vdi/README.md).
+
 ## Choose a release
 
 The [workflow](../.github/workflows/ghcr.yml) selects versions according to the trigger.
