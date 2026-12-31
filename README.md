@@ -77,7 +77,7 @@ Set one variable from the table. To disable trimming in the GHCR image, leave al
 | Qwen4 draft only | `QWEN4_MTP_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Full vocabulary |
 | Qwen4 target and draft | `QWEN4_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Restricted to the subset |
 
-For Gemma4 MTP, keep your existing assistant model mount and `--speculative-config`. The assistant must use `use_ordered_embeddings=false`. To trim only the draft in a Compose service that already sets the target variable, use:
+For Gemma4 MTP, keep your existing assistant model mount and `--speculative-config`. The assistant must use `use_ordered_embeddings=false`. Leave `use_local_argmax_reduction=false` (the default) because local argmax bypasses the trimmed `compute_logits` path. To trim only the draft in a Compose service that already sets the target variable, use:
 
 ```yaml
 environment:

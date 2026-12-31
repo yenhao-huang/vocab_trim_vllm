@@ -20,7 +20,7 @@ and the logits math.
 import os
 
 from .core import patch_model_class
-from .modes import MODES, gemma4_mtp, gemma4_target_mtp
+from .modes import MODES
 
 
 def register() -> None:
@@ -39,10 +39,6 @@ def register() -> None:
     path = os.environ[mode.ENV_VAR]
     for model_cls in mode.model_classes():
         patch_model_class(model_cls, path)
-    if mode in (gemma4_mtp, gemma4_target_mtp):
-        # vLLM can bypass compute_logits when local argmax is enabled.
-        (draft,) = gemma4_mtp.model_classes()
-        draft.get_top_tokens = gemma4_mtp.get_top_tokens_subset
 
 
 def select_mode():

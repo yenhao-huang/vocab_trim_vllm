@@ -17,6 +17,11 @@ for name in ("zh", "zh_en_99", "zh_en_999", "qwen4_mtp"):
     assert Path(f"/plugin/data/{name}.npy").stat().st_size > 0
 
 mode = select_mode()
+if mode and mode.NAME.startswith("gemma4"):
+    from vllm.model_executor.models.gemma4_mtp import Gemma4MTP
+
+    original_get_top_tokens = Gemma4MTP.get_top_tokens
+
 if installed == "v0.22.0" and mode and mode.NAME.startswith("qwen4"):
     try:
         load_general_plugins()
@@ -37,8 +42,8 @@ else:
     expected = 98514 if mode.NAME.startswith("gemma4") else 111722
     if mode.NAME.startswith("gemma4"):
         from vllm.model_executor.models.gemma4 import Gemma4ForCausalLM
-        from vllm.model_executor.models.gemma4_mtp import Gemma4MTP
 
+        assert Gemma4MTP.get_top_tokens is original_get_top_tokens
         target = Gemma4ForCausalLM.compute_logits is compute_logits_subset
         draft = Gemma4MTP.compute_logits is compute_logits_subset
         assert target == (mode.NAME != "gemma4_mtp")
@@ -64,16 +69,14 @@ else:
         torch.testing.assert_close(result[:, idx], (states @ weight.T)[:, idx])
         assert result.isneginf().sum() == 2 * (vocab - len(idx))
         if mode.NAME.startswith("gemma4") and cls is Gemma4MTP:
-            # Suppress the best retained token and check both sampling paths.
+            # Suppressed tokens must stay masked even if present in the keep list.
             model._suppress_idx = result.argmax(dim=-1).unique()
             result.index_fill_(1, model._suppress_idx, -float("inf"))
-            model.compute_logits = cls.compute_logits.__get__(model)
-            torch.testing.assert_close(model.compute_logits(states, spec_step_idx=1), result)
-            assert torch.equal(cls.get_top_tokens(model, states), result.argmax(dim=-1))
+            torch.testing.assert_close(cls.compute_logits(model, states, spec_step_idx=1), result)
             del model.vocab_subset_weight
             model.masked_embedding = object()
             try:
-                cls.get_top_tokens(model, states)
+                cls.compute_logits(model, states)
             except RuntimeError as error:
                 assert "use_ordered_embeddings" in str(error)
             else:
