@@ -73,6 +73,7 @@ Set one variable from the table. To disable trimming in the GHCR image, leave al
 |---|---|---|---|
 | Gemma4 draft only | `GEMMA4_MTP_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Full vocabulary |
 | Gemma4 target and draft | `GEMMA4_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Restricted to the subset |
+| Gemma4 verified target + draft | `GEMMA4_LOSSLESS_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | [Verified top-k](#gemma4-verified-target-screening-experimental) |
 | Gemma4 target only | `LMHEAD_VOCAB_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Restricted to the subset |
 | Qwen4 draft only | `QWEN4_MTP_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Full vocabulary |
 | Qwen4 target and draft | `QWEN4_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Restricted to the subset |
@@ -86,6 +87,51 @@ environment:
 ```
 
 To trim both heads, replace `GEMMA4_MTP_SUBSET_PATH` with `GEMMA4_SUBSET_PATH`. Check the `vocab subset active` logs for `Gemma4MTP` in both modes and `Gemma4ForCausalLM` only when trimming the target too.
+
+### Gemma4 verified target screening (experimental)
+
+Use the plugin from this branch with vLLM 0.35.0, an unquantized BF16 head,
+TP=1, eager execution and a static checkpoint. Keep the existing MTP arguments.
+The optional [exact-lm-head](https://github.com/bbopen/exact-lm-head) CUDA
+extension needs its source tree, nvcc, a C++ compiler and Ninja. Pin the
+checkout because the plugin reads the kernel workspace's upper bounds.
+
+```bash
+git clone https://github.com/bbopen/exact-lm-head.git
+git -C exact-lm-head checkout d1a805abc49bd8863f36f85bacee389217047fb1
+```
+
+Add the mount to the service, preserve any existing PYTHONPATH entries and
+clear the other subset variables. The extension builds on first use.
+
+```yaml
+volumes:
+  - ./exact-lm-head:/opt/exact-lm-head:ro
+environment:
+  PYTHONPATH: /opt/exact-lm-head
+  EXACT_LM_HEAD_BUILD_DIR: /tmp/exact-lm-head
+  GEMMA4_LOSSLESS_SUBSET_PATH: /plugin/data/zh_en_99.npy
+```
+
+The keep list applies only to the draft. The target screens the full vocabulary
+using INT8 bounds, then rescores possible boundary ties in BF16. For plain
+positive-temperature requests with top-k from 1 to 64, it checks every score
+at or above the full BF16 64th score, including ties after soft-capping.
+When the CUDA candidate buffer overflows, the kernel runs its own fallback.
+The plugin then tries up to 1,024 high-scoring INT8 proposals per position
+(8,192 per batch) and subjects them to the same mandatory dense verification.
+It returns the original logits on a mismatch, invalid bounds, or unsupported
+batch, including penalties, grammar masks, logprobs or more than 32 rows.
+Prompt scoring uses the original head.
+
+This is a correctness prototype. Every screened batch still pays for the full
+target projection and GPU synchronization. Allow extra memory for the packed
+INT8 weights (about 1.31 GiB for 262144 × 5376), workspace, draft subset and
+packing temporaries. No throughput gain or identical sampled text is promised.
+
+Run `python3 src/tests/test_gemma4_lossless.py` from the repository root.
+Set `TEST_INT8_HEAD=1` with the CUDA checkout on PYTHONPATH to include the
+kernel test.
 
 <details>
 <summary>Alternative setup with a local checkout and the original vLLM images</summary>
