@@ -70,6 +70,18 @@ class TestLossless(unittest.TestCase):
         self.assertFalse(mode.matches(dense, sparse))
         self.assertIsNone(mode.refine(h, w, lp, upper, values.clone(), limit=64))
 
+    def test_proxy_must_be_verified(self):
+        lp = NS(scale=1., soft_cap=None)
+        h = torch.ones(1, 1, dtype=torch.bfloat16)
+        w = torch.zeros(2048, 1, dtype=h.dtype)
+        w[:64] = 2
+        proxy = w.T.float()
+        self.assertTrue(mode.matches(w.T, mode.refine(h, w, lp, proxy, None)))
+        proxy[0, 0] = -1
+        self.assertFalse(mode.matches(w.T, mode.refine(h, w, lp, proxy, None)))
+        proxy[0, 0] = torch.nan
+        self.assertIsNone(mode.refine(h, w, lp, proxy, None))
+
     def test_context_and_repeat_registration(self):
         class Target:
             def compute_logits(self, hidden_states):

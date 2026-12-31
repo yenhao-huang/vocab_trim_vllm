@@ -57,18 +57,25 @@ def transform(x, lp):
     return x.mul_(lp.scale)
 
 
-def refine(hidden, weight, lp, upper, seed_values, limit=8192):
-    """Keep every possible tie after BF16 rounding and Gemma's soft cap."""
-    # The CUDA kernel already scores the survivors with the BF16 weights.
-    # Its raw top-k alone could drop ties introduced by the soft cap.
-    threshold = transform(seed_values, lp).amin(dim=1, keepdim=True)
-    bound = transform(upper.to(torch.bfloat16), lp)
-    possible = (bound >= threshold) | ~torch.isfinite(upper)
-    cols = possible.any(0).nonzero().flatten()
-    if not K <= cols.numel() <= limit:
+def refine(hidden, weight, lp, estimates, seed_values, limit=8192):
+    """Rescore candidate rows. Only matches() can authorize sparse output."""
+    if not torch.isfinite(estimates).all():
         return None
+    if seed_values is None:
+        # Overflow path. Proxy rankings alone cannot guarantee coverage.
+        per_row = min(1024, limit // len(hidden), estimates.size(1))
+        if per_row < K:
+            return None
+        cols = estimates.topk(per_row).indices.unique()
+    else:
+        # Expand the kernel raw top-k to cover possible ties after soft-capping.
+        threshold = transform(seed_values, lp).amin(dim=1, keepdim=True)
+        bound = transform(estimates.to(torch.bfloat16), lp)
+        cols = (bound >= threshold).any(0).nonzero().flatten()
+        if not K <= cols.numel() <= limit:
+            return None
     scores = transform(F.linear(hidden, weight.index_select(0, cols)), lp)
-    out = hidden.new_full(upper.shape, -torch.inf)
+    out = hidden.new_full(estimates.shape, -torch.inf)
     return out.index_copy_(1, cols, scores)
 
 
@@ -96,9 +103,13 @@ def screen(model, hidden):
     ws = model._head_workspace
     values, _ = int8_bound_pruned_forward(
         hidden.contiguous(), weight, model._packed_head, k=K, workspace=ws)
+    upper = ws.U_buf[:len(hidden)]
     if ws.any_overflow.item():
-        return None
-    return refine(hidden, weight, lp, ws.U_buf[:len(hidden)], values)
+        # Remove the radius term to rank by the INT8 score. Loose bounds
+        # alone favor rows with large quantization errors.
+        proxy = upper - ws.h_norm_buf[:len(hidden), None] * model._packed_head.radius
+        return refine(hidden, weight, lp, proxy, None)
+    return refine(hidden, weight, lp, upper, values)
 
 
 def patch_target(target, runner):

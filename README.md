@@ -117,7 +117,10 @@ The keep list applies only to the draft. The target screens the full vocabulary
 using INT8 bounds, then rescores possible boundary ties in BF16. For plain
 positive-temperature requests with top-k from 1 to 64, it checks every score
 at or above the full BF16 64th score, including ties after soft-capping.
-It returns the original logits on a mismatch, candidate overflow, or unsupported
+When the CUDA candidate buffer overflows, the kernel runs its own fallback.
+The plugin then tries up to 1,024 high-scoring INT8 proposals per position
+(8,192 per batch) and subjects them to the same mandatory dense verification.
+It returns the original logits on a mismatch, invalid bounds, or unsupported
 batch, including penalties, grammar masks, logprobs or more than 32 rows.
 Prompt scoring uses the original head.
 
