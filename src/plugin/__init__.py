@@ -6,7 +6,9 @@ Set one variable to a model-specific .npy array of token IDs to choose a mode:
 |------------------|--------------------------|----------------------------|
 | qwen4_target_mtp | QWEN4_SUBSET_PATH        | Qwen4 target and MTP draft |
 | qwen4_mtp        | QWEN4_MTP_SUBSET_PATH    | Qwen4 MTP draft only       |
-| gemma4           | LMHEAD_VOCAB_SUBSET_PATH | Gemma4                     |
+| gemma4           | LMHEAD_VOCAB_SUBSET_PATH | Gemma4 target only         |
+| gemma4_mtp       | GEMMA4_MTP_SUBSET_PATH   | Gemma4 MTP draft only      |
+| gemma4_target_mtp| GEMMA4_SUBSET_PATH       | Gemma4 target and MTP draft|
 
 When no variable is set the plugin does nothing, so one image can run both
 the baseline and the subset version. Setting more than one is an error.

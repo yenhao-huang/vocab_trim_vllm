@@ -6,6 +6,6 @@
   because each model module exists only in the vLLM image for that model.
 """
 
-from . import gemma4, qwen4_mtp, qwen4_target_mtp
+from . import gemma4, gemma4_mtp, gemma4_target_mtp, qwen4_mtp, qwen4_target_mtp
 
-MODES = (qwen4_target_mtp, qwen4_mtp, gemma4)
+MODES = (qwen4_target_mtp, qwen4_mtp, gemma4, gemma4_mtp, gemma4_target_mtp)

@@ -57,7 +57,7 @@ def compute_logits_subset(
         self.vocab_subset_weight = weight
 
     lp = self.logits_processor
-    return subset_logits(
+    logits = subset_logits(
         hidden_states,
         weight_sub=self.vocab_subset_weight,
         keep_idx=self.vocab_subset_idx,
@@ -65,6 +65,11 @@ def compute_logits_subset(
         soft_cap=lp.soft_cap,
         scale=lp.scale,
     )
+    # Gemma4MTP materializes generation_config.suppress_tokens on device.
+    suppress = getattr(self, "_suppress_idx", None)
+    if suppress is not None:
+        logits.index_fill_(1, suppress, -float("inf"))
+    return logits
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +115,9 @@ def check_supported(model, dtype: torch.dtype, keep_ids: np.ndarray) -> None:
     lm_head = model.lm_head
     lp = model.logits_processor
     problems = []
+
+    if getattr(model, "masked_embedding", None) is not None:
+        problems.append("Gemma4 MTP requires use_ordered_embeddings=False")
 
     if lm_head.tp_size != 1:
         # With TP > 1, lm_head is split by vocabulary across GPUs, so keep ids would not line up
