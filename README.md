@@ -8,7 +8,7 @@ This vLLM plugin computes logits for a subset of the vocabulary. The output laye
 
 1. **Multiple vLLM versions** — v0.35.0, v0.32.0, v0.22.0
 2. **Multiple models** — Gemma4, Qwen4
-3. **Two Qwen4 trimming modes** — MTP-only, MTP + Target
+3. **MTP support** — trim the draft alone or both the target and draft for Gemma4 and Qwen4
 
 https://github.com/user-attachments/assets/deeee69b-67ac-4833-ae27-7070678679d4
 
@@ -67,13 +67,25 @@ For Gemma-4-26B-A4B, look for `vocab subset active: lm_head 262144 -> 98514 rows
 
 ## Configuration
 
-Set one variable from the table. To disable trimming in the GHCR image, leave all three unset or empty and recreate the service. See the [mode implementations](src/plugin/modes/) for details.
+Set one variable from the table. To disable trimming in the GHCR image, leave all subset variables unset or empty and recreate the service. See the [mode implementations](src/plugin/modes/) for details.
 
 | Mode | Compose environment variable | Bundled subset | Output |
 |---|---|---|---|
-| Gemma4 | `LMHEAD_VOCAB_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Restricted to the subset |
+| Gemma4 draft only | `GEMMA4_MTP_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Full vocabulary |
+| Gemma4 target and draft | `GEMMA4_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Restricted to the subset |
+| Gemma4 target only | `LMHEAD_VOCAB_SUBSET_PATH` | `/plugin/data/zh_en_99.npy` | Restricted to the subset |
 | Qwen4 draft only | `QWEN4_MTP_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Full vocabulary |
 | Qwen4 target and draft | `QWEN4_SUBSET_PATH` | `/plugin/data/qwen4_mtp.npy` | Restricted to the subset |
+
+For Gemma4 MTP, keep your existing assistant model mount and `--speculative-config`. The assistant must use `use_ordered_embeddings=false`. To trim only the draft in a Compose service that already sets the target variable, use:
+
+```yaml
+environment:
+  LMHEAD_VOCAB_SUBSET_PATH: ""
+  GEMMA4_MTP_SUBSET_PATH: /plugin/data/zh_en_99.npy
+```
+
+To trim both heads, replace `GEMMA4_MTP_SUBSET_PATH` with `GEMMA4_SUBSET_PATH`. Check the `vocab subset active` logs for `Gemma4MTP` in both modes and `Gemma4ForCausalLM` only when trimming the target too.
 
 <details>
 <summary>Alternative setup with a local checkout and the original vLLM images</summary>
@@ -118,7 +130,7 @@ Run `SUBSET= docker compose -f compose.gemma4.yaml up -d` for the baseline. See 
 
 1. **Rank tokens.** [trim_vocab.py](src/tools/trim_vocab.py) counts tokens in English mC4 using each model’s tokenizer. It selects the most frequent tokens until they cover 99% of occurrences.
 2. **Build the vocabulary.** Keep ASCII tokens from that selection, then add Han characters, punctuation, byte tokens, special tokens, and chat template tokens. Save each model’s token IDs in a separate `.npy` file.
-3. **Select output weights.** The [plugin](src/plugin/__init__.py) copies the corresponding rows from `lm_head`. **Qwen4** with `QWEN4_SUBSET_PATH` and **Gemma4** can only generate tokens in the subset. **Qwen4** with `QWEN4_MTP_SUBSET_PATH` uses the subset for MTP drafts only and verifies them against the full vocabulary.
+3. **Select output weights.** The [plugin](src/plugin/__init__.py) copies the corresponding rows from `lm_head`. Trimming the target limits output to the subset. In draft-only mode the target verifies proposals against the full vocabulary.
 
 <details>
 <summary>Rebuild the subset with your Qwen4 tokenizer</summary>
@@ -134,6 +146,6 @@ python3 src/tools/trim_vocab.py --tokenizer /Qwen4/tokenizer-compat/tokenizer.js
 
 ## Limitations
 
-Trimming the target vocabulary can change wording and restrict multilingual output. The subset excludes some low-frequency English tokens, accented characters, emoji and tokens containing Japanese, Korean or Arabic. For Qwen4, choose draft-only mode to keep the full output vocabulary.
+Trimming the target vocabulary can change wording and restrict multilingual output. The subset excludes some low-frequency English tokens, accented characters, emoji and tokens containing Japanese, Korean or Arabic. For Gemma4 or Qwen4 with MTP, choose draft-only mode to keep the full output vocabulary.
 
 Output text differed in all 12 Qwen4 request pairs and in one of three Gemma4 examples. We did not systematically evaluate answer quality.

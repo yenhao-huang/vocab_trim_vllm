@@ -6,7 +6,9 @@ Set one variable to a model-specific .npy array of token IDs to choose a mode:
 |------------------|--------------------------|----------------------------|
 | qwen4_target_mtp | QWEN4_SUBSET_PATH        | Qwen4 target and MTP draft |
 | qwen4_mtp        | QWEN4_MTP_SUBSET_PATH    | Qwen4 MTP draft only       |
-| gemma4           | LMHEAD_VOCAB_SUBSET_PATH | Gemma4                     |
+| gemma4           | LMHEAD_VOCAB_SUBSET_PATH | Gemma4 target only         |
+| gemma4_mtp       | GEMMA4_MTP_SUBSET_PATH   | Gemma4 MTP draft only      |
+| gemma4_target_mtp| GEMMA4_SUBSET_PATH       | Gemma4 target and MTP draft|
 
 When no variable is set the plugin does nothing, so one image can run both
 the baseline and the subset version. Setting more than one is an error.
@@ -18,7 +20,7 @@ and the logits math.
 import os
 
 from .core import patch_model_class
-from .modes import MODES
+from .modes import MODES, gemma4_mtp, gemma4_target_mtp
 
 
 def register() -> None:
@@ -37,6 +39,10 @@ def register() -> None:
     path = os.environ[mode.ENV_VAR]
     for model_cls in mode.model_classes():
         patch_model_class(model_cls, path)
+    if mode in (gemma4_mtp, gemma4_target_mtp):
+        # vLLM can bypass compute_logits when local argmax is enabled.
+        (draft,) = gemma4_mtp.model_classes()
+        draft.get_top_tokens = gemma4_mtp.get_top_tokens_subset
 
 
 def select_mode():

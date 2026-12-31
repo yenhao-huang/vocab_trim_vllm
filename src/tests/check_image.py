@@ -29,16 +29,26 @@ if installed == "v0.22.0" and mode and mode.NAME.startswith("qwen4"):
 load_general_plugins()
 if mode is None:
     assert not any(os.environ.get(k) for k in (
-        "LMHEAD_VOCAB_SUBSET_PATH", "QWEN4_MTP_SUBSET_PATH", "QWEN4_SUBSET_PATH"
+        "LMHEAD_VOCAB_SUBSET_PATH", "GEMMA4_MTP_SUBSET_PATH", "GEMMA4_SUBSET_PATH",
+        "QWEN4_MTP_SUBSET_PATH", "QWEN4_SUBSET_PATH"
     ))
     print("Baseline mode OK")
 else:
-    expected = 98514 if mode.NAME == "gemma4" else 111722
+    expected = 98514 if mode.NAME.startswith("gemma4") else 111722
+    if mode.NAME.startswith("gemma4"):
+        from vllm.model_executor.models.gemma4 import Gemma4ForCausalLM
+        from vllm.model_executor.models.gemma4_mtp import Gemma4MTP
+
+        target = Gemma4ForCausalLM.compute_logits is compute_logits_subset
+        draft = Gemma4MTP.compute_logits is compute_logits_subset
+        assert target == (mode.NAME != "gemma4_mtp")
+        assert draft == (mode.NAME != "gemma4")
+
     for cls in mode.model_classes():
         assert cls.compute_logits is compute_logits_subset
         assert len(cls.vocab_subset_keep_ids) == expected
         # Exercise the replacement method without loading model weights.
-        vocab = 262144 if mode.NAME == "gemma4" else 248320
+        vocab = 262144 if mode.NAME.startswith("gemma4") else 248320
         weight = torch.randn(vocab, 8)
         states = torch.randn(2, 8)
         processor = SimpleNamespace(org_vocab_size=vocab, scale=1., soft_cap=None,
@@ -53,6 +63,21 @@ else:
         idx = model.vocab_subset_idx
         torch.testing.assert_close(result[:, idx], (states @ weight.T)[:, idx])
         assert result.isneginf().sum() == 2 * (vocab - len(idx))
+        if mode.NAME.startswith("gemma4") and cls is Gemma4MTP:
+            # Suppress the best retained token and check both sampling paths.
+            model._suppress_idx = result.argmax(dim=-1).unique()
+            result.index_fill_(1, model._suppress_idx, -float("inf"))
+            model.compute_logits = cls.compute_logits.__get__(model)
+            torch.testing.assert_close(model.compute_logits(states, spec_step_idx=1), result)
+            assert torch.equal(cls.get_top_tokens(model, states), result.argmax(dim=-1))
+            del model.vocab_subset_weight
+            model.masked_embedding = object()
+            try:
+                cls.get_top_tokens(model, states)
+            except RuntimeError as error:
+                assert "use_ordered_embeddings" in str(error)
+            else:
+                raise AssertionError("ordered embeddings must be rejected")
         print(mode.NAME, cls.__name__, expected, "OK")
     if mode.NAME == "qwen4_mtp":
         from vllm.models.qwen4_exp.nvidia.model import Qwen4ExpForCausalLM
