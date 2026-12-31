@@ -10,6 +10,9 @@ Set one variable to a model-specific .npy array of token IDs to choose a mode:
 | gemma4_mtp       | GEMMA4_MTP_SUBSET_PATH   | Gemma4 MTP draft only      |
 | gemma4_target_mtp| GEMMA4_SUBSET_PATH       | Gemma4 target and MTP draft|
 
+The experimental gemma4_target_mtp_lossless mode uses GEMMA4_LOSSLESS_SUBSET_PATH
+for the draft and verifies target top-k against the full projection.
+
 When no variable is set the plugin does nothing, so one image can run both
 the baseline and the subset version. Setting more than one is an error.
 
@@ -20,7 +23,7 @@ and the logits math.
 import os
 
 from .core import patch_model_class
-from .modes import MODES
+from .modes import MODES, gemma4_target_mtp_lossless
 
 
 def register() -> None:
@@ -37,6 +40,9 @@ def register() -> None:
         if version("vllm").split("+")[0] == "0.22.0":
             raise RuntimeError("vLLM 0.22.0 lacks Qwen4. Use the v0.32.0 or v0.35.0 image.")
     path = os.environ[mode.ENV_VAR]
+    if mode is gemma4_target_mtp_lossless:
+        mode.install(path)
+        return
     for model_cls in mode.model_classes():
         patch_model_class(model_cls, path)
 
